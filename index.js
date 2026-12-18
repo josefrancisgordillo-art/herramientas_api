@@ -1,23 +1,50 @@
-const express = require('express')
-const cors = require('cors')
-const dotenv = require('dotenv')
+import "dotenv/config";
+import prisma from "./src/config/database.js";
+import { createApp } from "./src/app.js";
 
-dotenv.config()
+const port = Number(process.env.PORT || 3000);
 
-const app = express()
-const PORT = process.env.PORT || 3000
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error("PORT debe ser un entero entre 1 y 65535.");
+  process.exit(1);
+}
 
-app.use(cors())
-app.use(express.json())
+try {
+  await prisma.$connect();
+  await prisma.$queryRaw`SELECT 1`;
 
+  const app = createApp(prisma);
+  const server = app.listen(port, () => {
+    console.log(`Servidor corriendo en http://localhost:${port}`);
+  });
 
-app.get('/', (req, res) => {
-    res.json({ message: 'API EJECUTANDO CORRECTAMENTE' })
-})  
+  server.on("error", async (error) => {
+    console.error(
+      `No se pudo iniciar el servidor (${error.code || error.name}).`,
+    );
+    await prisma.$disconnect();
+    process.exit(1);
+  });
 
+  let closing = false;
+  const shutdown = () => {
+    if (closing) return;
+    closing = true;
+    const timeout = setTimeout(() => process.exit(1), 10000);
+    timeout.unref();
+    server.close(async () => {
+      await prisma.$disconnect();
+      clearTimeout(timeout);
+      process.exit(0);
+    });
+  };
 
-
-// Iniciar el servidor
-app.listen(PORT, () => {
-    console.log(`Servidor corriendo en el puerto http://localhost:${PORT}`)
-})
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+} catch {
+  console.error(
+    "No se pudo conectar a PostgreSQL. Revisa DATABASE_URL en .env y comprueba que PostgreSQL esté iniciado.",
+  );
+  await prisma.$disconnect();
+  process.exit(1);
+}

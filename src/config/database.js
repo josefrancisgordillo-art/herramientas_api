@@ -1,5 +1,20 @@
-import { PrismaClient } from "@prisma/client/extension"
+import "dotenv/config";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
-const prisma = new PrismaClient()
+const connectionString = process.env.DATABASE_URL;
 
-module.exports = prisma
+if (!connectionString) {
+  throw new Error(
+    "Falta DATABASE_URL. Configura la conexión a PostgreSQL en .env.",
+  );
+}
+
+const adapter = new PrismaPg({
+  connectionString,
+  connectionTimeoutMillis: 5000,
+});
+
+const prisma = new PrismaClient({ adapter });
+
+export default prisma;
